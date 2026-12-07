@@ -1,0 +1,53 @@
+# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+secrets/
+*.pem
+*.p12
+*.key
+
+# Android local configuration
+local.properties
+*.jks
+*.keystore
+
+# Firebase private credentials
+service-account*.json
+*-service-account.json
+
+# IDE and build files
+.idea/
+.gradle/
+build/
+**/build/
+*.iml
+
+# Debug and temporary files
+*.log
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Vivado & Simulation artifacts
+**/vivado_proj/
+**/xsim.dir/
+.Xil/
+*.jou
+*.str
+*.pb
+*.wdb
+*.bit
+*.bin
+
+# Large ML datasets / checkpoints / generated exports
+data/
+checkpoints/
+export/
+tb/vectors/

@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indic Translator + Nexys A7 FPGA</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+      --ok-bg: #dcfce7;
+      --ok-fg: #166534;
+      --warn-bg: #fef3c7;
+      --warn-fg: #92400e;
+      --err-bg: #fee2e2;
+      --err-fg: #991b1b;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --ok-bg: rgba(34, 197, 94, 0.16);
+      --ok-fg: #4ade80;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --warn-fg: #fbbf24;
+      --err-bg: rgba(239, 68, 68, 0.16);
+      --err-fg: #f87171;
+      --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+        "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil",
+        "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali",
+        "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Nastaliq Urdu", sans-serif;
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; padding: 18px 16px 40px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+    .controls-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge.err { background: var(--err-bg); color: var(--err-fg); }
+    select, button, input[type="text"] {
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; font-size: 0.88rem;
+    }
+    button { cursor: pointer; font-weight: 600; transition: background 0.15s; }
+    button:hover:not(:disabled) { background: var(--surface-2); }
+    button.primary {
+      background: var(--primary); color: #ffffff; border-color: transparent;
+    }
+    [data-theme="dark"] button.primary { color: #0f172a; }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow); padding: 14px; margin-bottom: 16px;
+    }
+    .lang-bar {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center;
+      margin-bottom: 12px;
+    }
+    .lang-bar select { width: 100%; font-weight: 600; }
+    .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 720px) { .panes { grid-template-columns: 1fr; } }
+    .pane {
+      display: flex; flex-direction: column;
+      border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+      min-height: 190px;
+    }
+    textarea {
+      flex: 1; width: 100%; border: none; outline: none; resize: vertical;
+      background: transparent; color: var(--text); padding: 12px;
+      font-size: 1.05rem; font-family: inherit; min-height: 140px;
+    }
+    .output-area {
+      flex: 1; padding: 12px; font-size: 1.12rem; white-space: pre-wrap; word-break: break-word;
+      min-height: 140px;
+    }
+    .pane-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 10px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--muted);
+    }
+    .pane-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn { padding: 4px 9px; font-size: 0.8rem; }
+
+    .translate-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 12px;
+    }
+    .progress-wrap { margin-top: 10px; display: none; }
+    .progress-bar-bg {
+      width: 100%; height: 8px; background: var(--surface-2);
+      border-radius: 999px; overflow: hidden; border: 1px solid var(--border);
+    }
+    .progress-bar-fill {
+      height: 100%; width: 0%; background: var(--primary); transition: width 0.2s;
+    }
+    .progress-text { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    .error-banner {
+      display: none; padding: 10px 12px; border-radius: 8px;
+      background: var(--err-bg); color: var(--err-fg); font-size: 0.88rem; margin-bottom: 12px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .fpga-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .serial-log {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; height: 130px; overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem;
+    }
+    .history-list {
+      max-height: 185px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .hist-item {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--surface-2); cursor: pointer; font-size: 0.85rem;
+    }
+    .hist-item:hover { border-color: var(--primary); }
+    .hist-meta { font-size: 0.74rem; color: var(--muted); margin-bottom: 2px; }
+    h2 { margin: 0 0 10px; font-size: 1rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <h1>Indic Translator</h1>
+      <span id="net-badge" class="badge ok">Online</span>
+    </div>
+    <div class="controls-top">
+      <label for="engine-select" style="font-size:0.82rem;color:var(--muted);">Engine:</label>
+      <select id="engine-select">
+        <option value="auto">Auto (Online + Offline Fallback)</option>
+        <option value="online">Online (MyMemory API)</option>
+        <option value="offline">Offline (NLLB-200 Browser)</option>
+      </select>
+      <button id="preload-btn" title="Download & cache offline model while online">Cache Offline Model</button>
+      <button id="theme-btn" title="Toggle Light/Dark Theme">Theme</button>
+    </div>
+  </header>
+
+  <div id="error-banner" class="error-banner"></div>
+
+  <div class="card">
+    <div class="lang-bar">
+      <select id="src-lang"></select>
+      <button id="swap-btn" title="Swap Languages">&#8644;</button>
+      <select id="tgt-lang"></select>
+    </div>
+
+    <div class="panes">
+      <div class="pane">
+        <textarea id="src-text" placeholder="Enter text to translate... (Ctrl+Enter)"></textarea>
+        <div class="pane-foot">
+          <span id="char-count">0 chars</span>
+          <div class="pane-actions">
+            <select id="mic-lang" class="icon-btn" title="Spoken language for Mic"></select>
+            <button id="mic-btn" class="icon-btn" title="Voice Input">Mic</button>
+            <button id="clear-btn" class="icon-btn">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div id="tgt-text" class="output-area" dir="auto"></div>
+        <div class="pane-foot">
+          <span id="engine-used">Ready</span>
+          <div class="pane-actions">
+            <button id="tts-btn" class="icon-btn" title="Listen">Speak</button>
+            <button id="copy-btn" class="icon-btn" title="Copy Translation">Copy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="translate-row">
+      <span style="font-size:0.8rem;color:var(--muted);">Tip: Press Ctrl+Enter to translate</span>
+      <button id="translate-btn" class="primary">Translate</button>
+    </div>
+
+    <div id="nllb-progress" class="progress-wrap">
+      <div class="progress-bar-bg"><div id="nllb-bar" class="progress-bar-fill"></div></div>
+      <div id="nllb-status" class="progress-text">Translation in process: 0%</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2>Nexys A7 FPGA Link (Web Serial 115200 8N1)</h2>
+      <div class="fpga-controls">
+        <button id="fpga-connect-btn" class="primary">Connect FPGA</button>
+        <span id="fpga-badge" class="badge warn">Disconnected</span>
+        <label style="font-size:0.84rem;display:inline-flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="fpga-autosend" checked> Auto-send
+        </label>
+        <button id="fpga-send-btn" disabled>Send now</button>
+      </div>
+      <div id="serial-log" class="serial-log"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">History (Last 20)</h2>
+        <button id="clear-hist-btn" class="icon-btn">Clear</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  const LANGUAGES = [
+    { code: 'en', name: 'English',   flores: 'eng_Latn', bcp47: 'en-US' },
+    { code: 'hi', name: 'Hindi',     flores: 'hin_Deva', bcp47: 'hi-IN' },
+    { code: 'te', name: 'Telugu',    flores: 'tel_Telu', bcp47: 'te-IN' },
+    { code: 'ta', name: 'Tamil',     flores: 'tam_Taml', bcp47: 'ta-IN' },
+    { code: 'kn', name: 'Kannada',   flores: 'kan_Knda', bcp47: 'kn-IN' },
+    { code: 'ml', name: 'Malayalam', flores: 'mal_Mlym', bcp47: 'ml-IN' },
+    { code: 'bn', name: 'Bengali',   flores: 'ben_Beng', bcp47: 'bn-IN' },
+    { code: 'mr', name: 'Marathi',   flores: 'mar_Deva', bcp47: 'mr-IN' },
+    { code: 'gu', name: 'Gujarati',  flores: 'guj_Gujr', bcp47: 'gu-IN' },
+    { code: 'pa', name: 'Punjabi',   flores: 'pan_Guru', bcp47: 'pa-IN' },
+    { code: 'ur', name: 'Urdu',      flores: 'urd_Arab', bcp47: 'ur-PK' }
+  ];
+
+  const byCode = Object.fromEntries(LANGUAGES.map((l) => [l.code, l]));
+  const srcSel = document.getElementById('src-lang');
+  const tgtSel = document.getElementById('tgt-lang');
+  const srcText = document.getElementById('src-text');
+  const tgtText = document.getElementById('tgt-text');
+  const engineSel = document.getElementById('engine-select');
+  const engineUsed = document.getElementById('engine-used');
+  const errBanner = document.getElementById('error-banner');
+  const netBadge = document.getElementById('net-badge');
+  const charCount = document.getElementById('char-count');
+  const translateBtn = document.getElementById('translate-btn');
+  const nllbProg = document.getElementById('nllb-progress');
+  const nllbBar = document.getElementById('nllb-bar');
+  const nllbStatus = document.getElementById('nllb-status');
+
+  // Populate language dropdowns
+  const micLangSel = document.getElementById('mic-lang');
+  srcSel.add(new Option('Auto-detect', 'auto'));
+  micLangSel.add(new Option('Mic: Auto-detect', 'auto'));
+  LANGUAGES.forEach((l) => {
+    srcSel.add(new Option(l.name, l.code));
+    tgtSel.add(new Option(l.name, l.code));
+    micLangSel.add(new Option(`Mic: ${l.name}`, l.bcp47));
+  });
+  srcSel.value = 'auto';
+  tgtSel.value = 'hi';
+  micLangSel.value = 'auto';
+
+  srcSel.addEventListener('change', () => {
+    if (srcSel.value === 'auto') {
+      micLangSel.value = 'auto';
+    } else if (byCode[srcSel.value]) {
+      micLangSel.value = byCode[srcSel.value].bcp47;
+    }
+  });
+
+  let lastDetectedSrc = 'en';
+
+  // Unicode script + basic romanized Indic detector
+  function detectLanguage(text) {
+    if (/[\u0900-\u097F]/.test(text)) return /[ळऱ]/.test(text) ? 'mr' : 'hi';
+    if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
+    if (/[\u0B80-\u0BFF]/.test(text)) return 'ta';
+    if (/[\u0C80-\u0CFF]/.test(text)) return 'kn';
+    if (/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+    if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+    if (/[\u0A80-\u0AFF]/.test(text)) return 'gu';
+    if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';
+    if (/[\u0600-\u06FF]/.test(text)) return 'ur';
+
+    // Common romanized Bengali / Hindi keywords if spoken into an English recognizer
+    const lower = text.toLowerCase();
+    if (/\b(ami|tomake|bhalobashi|kemon|acho|dhonnobad)\b/.test(lower)) return 'bn';
+    if (/\b(namaste|kaise|kya|mera|naam|hai|hoon|aap|dhanyawad|theek)\b/.test(lower)) return 'hi';
+    return 'en';
+  }
+
+  // Theme persistence
+  const savedTheme = localStorage.getItem('indic_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('indic_theme', next);
+  });
+
+  // Online / Offline badge
+  function updateNetBadge() {
+    if (navigator.onLine) {
+      netBadge.textContent = 'Online';
+      netBadge.className = 'badge ok';
+    } else {
+      netBadge.textContent = 'Offline';
+      netBadge.className = 'badge warn';
+    }
+  }
+  window.addEventListener('online', updateNetBadge);
+  window.addEventListener('offline', updateNetBadge);
+  updateNetBadge();
+
+  function showError(msg) {
+    if (!msg) {
+      errBanner.style.display = 'none';
+      errBanner.textContent = '';
+    } else {
+      errBanner.style.display = 'block';
+      errBanner.textContent = msg;
+    }
+  }
+
+  // Swap languages
+  document.getElementById('swap-btn').addEventListener('click', () => {
+    const curSrc = srcSel.value === 'auto' ? lastDetectedSrc : srcSel.value;
+    srcSel.value = tgtSel.value;
+    tgtSel.value = curSrc;
+    if (tgtText.textContent.trim()) {
+      srcText.value = tgtText.textContent;
+      tgtText.textContent = '';
+      charCount.textContent = `${srcText.value.length} chars`;
+    }
+  });
+
+  srcText.addEventListener('input', () => {
+    charCount.textContent = `${srcText.value.length} chars`;
+  });
+
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    srcText.value = '';
+    tgtText.textContent = '';
+    charCount.textContent = '0 chars';
+    showError('');
+  });
+
+  // Sentence-boundary chunker (< 450 chars, handles Devanagari danda '।' and '॥')
+  function chunkText(text, maxLen = 440) {
+    const parts = text.split(/(?<=[.!?।\u0964\u0965\n])\s*/);
+    const chunks = [];
+    let current = '';
+
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.length > maxLen) {
+        if (current) { chunks.push(current.trim()); current = ''; }
+        const words = part.split(/\s+/);
+        for (const w of words) {
+          if ((current + ' ' + w).trim().length > maxLen) {
+            if (current) chunks.push(current.trim());
+            current = w.slice(0, maxLen);
+          } else {
+            current = (current ? current + ' ' : '') + w;
+          }
+        }
+      } else if ((current + ' ' + part).trim().length > maxLen) {
+        if (current) chunks.push(current.trim());
+        current = part;
+      } else {
+        current = (current ? current + ' ' : '') + part;
+      }
+    }
+    if (current.trim()) chunks.push(current.trim());
+    return chunks;
+  }
+
+  async function translateOnline(text, src, tgt) {
+    const chunks = chunkText(text, 440);
+    const results = [];
+    for (const chunk of chunks) {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${src}|${tgt}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.responseStatus !== 200) {
+        throw new Error(data.responseDetails || `MyMemory status ${data.responseStatus}`);
+      }
+      results.push(data.responseData.translatedText);
+    }
+    return results.join(' ');
+  }
+
+  // Offline NLLB-200 via Transformers.js 2.17.2 (explicit ESM bundle URL for reliable SW caching)
+  const TRANSFORMERS_CDN = 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js';
+  let nllbTranslator = null;
+  async function getOfflineTranslator() {
+    if (nllbTranslator) return nllbTranslator;
+    nllbProg.style.display = 'block';
+    nllbBar.style.width = '0%';
+    nllbStatus.textContent = 'Translation in process: 0%';
+    let mod;
+    try {
+      mod = await import(TRANSFORMERS_CDN);
+    } catch (e) {
+      throw new Error(
+        `Cannot load offline engine (${e.message}). Connect to the internet once and click "Cache Offline Model" first.`
+      );
+    }
+    const { pipeline, env } = mod;
+    env.allowLocalModels = false;
+    env.useBrowserCache = true;
+
+    try {
+      nllbTranslator = await pipeline('translation', 'Xenova/nllb-200-distilled-600M', {
+        progress_callback: (p) => {
+          if (p.status === 'progress' && p.total) {
+            const pct = Math.round((p.loaded / p.total) * 50);
+            nllbBar.style.width = `${pct}%`;
+            nllbStatus.textContent = `Translation in process: ${pct}%`;
+          } else if (p.status === 'ready') {
+            nllbBar.style.width = '50%';
+            nllbStatus.textContent = 'Translation in process: 50%';
+          }
+        }
+      });
+    } catch (e) {
+      throw new Error(
+        `Offline NLLB-200 model is not cached yet (${e.message}). Connect to the internet, click "Cache Offline Model", and wait until it finishes before going offline.`
+      );
+    }
+    return nllbTranslator;
+  }
+
+  document.getElementById('preload-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('preload-btn');
+    showError('');
+    btn.disabled = true;
+    btn.textContent = 'Caching...';
+    try {
+      await getOfflineTranslator();
+      nllbBar.style.width = '100%';
+      nllbStatus.textContent = 'Translation in process: 100%';
+      btn.textContent = 'Offline Ready';
+    } catch (err) {
+      showError(err.message);
+      btn.textContent = 'Cache Offline Model';
+      btn.disabled = false;
+    }
+  });
+
+  async function translateOffline(text, src, tgt) {
+    const wasCached = Boolean(nllbTranslator);
+    const translator = await getOfflineTranslator();
+    const chunks = chunkText(text, 300);
+    const results = [];
+    const basePct = wasCached ? 0 : 50;
+    nllbProg.style.display = 'block';
+
+    for (let i = 0; i < chunks.length; i++) {
+      let curPct = basePct + Math.round((i / chunks.length) * (95 - basePct));
+      const maxChunkPct = basePct + Math.round(((i + 1) / chunks.length) * (95 - basePct));
+      nllbBar.style.width = `${curPct}%`;
+      nllbStatus.textContent = `Translation in process: ${curPct}%`;
+      // Yield to browser so the progress bar repaints before WASM inference
+      await new Promise((r) => setTimeout(r, 20));
+
+      const timer = setInterval(() => {
+        if (curPct < maxChunkPct) {
+          curPct += 1;
+          nllbBar.style.width = `${curPct}%`;
+          nllbStatus.textContent = `Translation in process: ${curPct}%`;
+        }
+      }, 250);
+
+      try {
+        const out = await translator(chunks[i], {
+          src_lang: byCode[src].flores,
+          tgt_lang: byCode[tgt].flores,
+          num_beams: 4,
+          no_repeat_ngram_size: 3,
+          max_new_tokens: 256
+        });
+        results.push(out[0].translation_text.trim());
+      } finally {
+        clearInterval(timer);
+      }
+    }
+
+    nllbBar.style.width = '100%';
+    nllbStatus.textContent = 'Translation in process: 100%';
+    return results.join(' ');
+  }
+
+  // History (last 20 in localStorage)
+  const HIST_KEY = 'indic_translator_history';
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); }
+    catch { return []; }
+  }
+  function saveHistoryItem(item) {
+    const list = loadHistory();
+    list.unshift(item);
+    localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, 20)));
+    renderHistory();
+  }
+  function renderHistory() {
+    const el = document.getElementById('history-list');
+    const list = loadHistory();
+    el.innerHTML = '';
+    if (!list.length) {
+      el.innerHTML = '<div style="font-size:0.84rem;color:var(--muted);">No translations yet.</div>';
+      return;
+    }
+    list.forEach((item) => {
+      const div = document.createElement('div');
+      div.className = 'hist-item';
+      div.innerHTML = `<div class="hist-meta">${item.src.toUpperCase()} &rarr; ${item.tgt.toUpperCase()} &bull; ${item.engine}</div>` +
+        `<div><b>${escapeHtml(item.inText.slice(0, 60))}</b> &rarr; ${escapeHtml(item.outText.slice(0, 60))}</div>`;
+      div.addEventListener('click', () => {
+        srcSel.value = item.src;
+        tgtSel.value = item.tgt;
+        srcText.value = item.inText;
+        tgtText.textContent = item.outText;
+        charCount.textContent = `${item.inText.length} chars`;
+      });
+      el.appendChild(div);
+    });
+  }
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  document.getElementById('clear-hist-btn').addEventListener('click', () => {
+    localStorage.removeItem(HIST_KEY);
+    renderHistory();
+  });
+  renderHistory();
+
+  // Copy & TTS
+  document.getElementById('copy-btn').addEventListener('click', async () => {
+    const txt = tgtText.textContent.trim();
+    if (!txt) return;
+    await navigator.clipboard.writeText(txt);
+    engineUsed.textContent = 'Copied to clipboard';
+  });
+
+  document.getElementById('tts-btn').addEventListener('click', () => {
+    const txt = tgtText.textContent.trim();
+    if (!txt || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang = byCode[tgtSel.value].bcp47;
+    window.speechSynthesis.speak(u);
+  });
+
+  // Voice Input: Auto-detect via Whisper-tiny (MediaRecorder) OR specific language via SpeechRecognition
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('mic-btn');
+  let whisperAsr = null;
+  let mediaRec = null;
+  let audioChunks = [];
+
+  async function getWhisperAsr() {
+    if (whisperAsr) return whisperAsr;
+    nllbProg.style.display = 'block';
+    nllbBar.style.width = '10%';
+    nllbStatus.textContent = 'Loading speech auto-detect (10%)...';
+    const { pipeline, env } = await import(TRANSFORMERS_CDN);
+    env.allowLocalModels = false;
+    env.useBrowserCache = true;
+    whisperAsr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+      progress_callback: (p) => {
+        if (p.status === 'progress' && p.total) {
+          const pct = Math.round((p.loaded / p.total) * 100);
+          nllbBar.style.width = `${pct}%`;
+          nllbStatus.textContent = `Loading speech auto-detect: ${pct}%`;
+        }
+      }
+    });
+    nllbBar.style.width = '100%';
+    nllbStatus.textContent = 'Speech auto-detect ready.';
+    return whisperAsr;
+  }
+
+  async function decodeAudio16k(blob) {
+    const arrBuf = await blob.arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(arrBuf);
+    const targetLen = Math.ceil(decoded.duration * 16000);
+    const offline = new OfflineAudioContext(1, targetLen, 16000);
+    const srcNode = offline.createBufferSource();
+    srcNode.buffer = decoded;
+    srcNode.connect(offline.destination);
+    srcNode.start(0);
+    const rendered = await offline.startRendering();
+    await ctx.close();
+    return rendered.getChannelData(0);
+  }
+
+  micBtn.addEventListener('click', async () => {
+    showError('');
+    const useAutoWhisper = (micLangSel.value === 'auto');
+
+    if (useAutoWhisper) {
+      if (mediaRec && mediaRec.state === 'recording') {
+        mediaRec.stop();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError('Microphone recording is not supported in this browser.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRec = new MediaRecorder(stream);
+        mediaRec.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+        mediaRec.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          micBtn.textContent = 'Processing...';
+          micBtn.disabled = true;
+          try {
+            const blob = new Blob(audioChunks, { type: mediaRec.mimeType || 'audio/webm' });
+            const audio16k = await decodeAudio16k(blob);
+            const asr = await getWhisperAsr();
+            const res = await asr(audio16k, { task: 'transcribe' });
+            srcText.value = (res.text || '').trim();
+            charCount.textContent = `${srcText.value.length} chars`;
+            if (srcText.value) await doTranslate();
+          } catch (err) {
+            showError(`Voice auto-detect error: ${err.message}`);
+          } finally {
+            micBtn.textContent = 'Mic';
+            micBtn.disabled = false;
+          }
+        };
+        mediaRec.start();
+        micBtn.textContent = 'Stop Mic';
+      } catch (err) {
+        showError(`Microphone access error: ${err.message}`);
+      }
+      return;
+    }
+
+    if (!SpeechRec) {
+      showError('SpeechRecognition not supported in this browser. Use "Mic: Auto-detect" instead.');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = micLangSel.value;
+    rec.interimResults = false;
+    micBtn.textContent = 'Listening...';
+    rec.onresult = (e) => {
+      srcText.value = e.results[0][0].transcript;
+      charCount.textContent = `${srcText.value.length} chars`;
+      doTranslate();
+    };
+    rec.onerror = (e) => showError(`Voice input error: ${e.error}`);
+    rec.onend = () => { micBtn.textContent = 'Mic'; };
+    rec.start();
+  });
+
+  // ---------------------------------------------------------------------------
+  // PART 2: Web Serial API for Digilent Nexys A7-100T
+  // ---------------------------------------------------------------------------
+  let serialPort = null;
+  let serialWriter = null;
+  const fpgaBtn = document.getElementById('fpga-connect-btn');
+  const fpgaSendBtn = document.getElementById('fpga-send-btn');
+  const fpgaBadge = document.getElementById('fpga-badge');
+  const fpgaAuto = document.getElementById('fpga-autosend');
+  const serialLogEl = document.getElementById('serial-log');
+
+  function logSerial(msg) {
+    const ts = new Date().toLocaleTimeString();
+    serialLogEl.innerHTML += `[${ts}] ${escapeHtml(msg)}<br>`;
+    serialLogEl.scrollTop = serialLogEl.scrollHeight;
+  }
+
+  if (!('serial' in navigator)) {
+    fpgaBtn.disabled = true;
+    fpgaBadge.textContent = 'Web Serial Unsupported (Use Chrome/Edge)';
+    fpgaBadge.className = 'badge err';
+  }
+
+  fpgaBtn.addEventListener('click', async () => {
+    if (serialPort) {
+      try {
+        if (serialWriter) { serialWriter.releaseLock(); serialWriter = null; }
+        await serialPort.close();
+      } catch (_) {}
+      serialPort = null;
+      fpgaBtn.textContent = 'Connect FPGA';
+      fpgaBadge.textContent = 'Disconnected';
+      fpgaBadge.className = 'badge warn';
+      fpgaSendBtn.disabled = true;
+      logSerial('Disconnected.');
+      return;
+    }
+
+    try {
+      serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none' });
+      serialWriter = serialPort.writable.getWriter();
+      fpgaBtn.textContent = 'Disconnect';
+      fpgaBadge.textContent = 'Connected (115200 8N1)';
+      fpgaBadge.className = 'badge ok';
+      fpgaSendBtn.disabled = false;
+      logSerial('Connected to Nexys A7 @ 115200 8N1.');
+    } catch (err) {
+      serialPort = null;
+      logSerial(`Connect failed: ${err.message}`);
+      showError(`FPGA Serial error: ${err.message}`);
+    }
+  });
+
+  function pickFpgaText() {
+    const s = (srcSel.value === 'auto') ? lastDetectedSrc : srcSel.value;
+    const t = tgtSel.value;
+    if (s === 'en') return srcText.value.trim() || 'READY';
+    if (t === 'en') return tgtText.textContent.trim() || 'READY';
+    return `${s.toUpperCase()}-${t.toUpperCase()} OK`;
+  }
+
+  async function sendToFpga(rawText) {
+    if (!serialWriter) return;
+    // Filter to printable ASCII (0x20..0x7E), max 64 chars
+    const clean = Array.from(rawText)
+      .filter((ch) => { const c = ch.charCodeAt(0); return c >= 0x20 && c <= 0x7E; })
+      .slice(0, 64)
+      .join('');
+    const payload = new Uint8Array(clean.length + 2);
+    payload[0] = 0x02; // STX
+    for (let i = 0; i < clean.length; i++) payload[i + 1] = clean.charCodeAt(i);
+    payload[clean.length + 1] = 0x0A; // LF
+    await serialWriter.write(payload);
+    logSerial(`TX (${clean.length}B): "${clean}"`);
+  }
+
+  fpgaSendBtn.addEventListener('click', () => sendToFpga(pickFpgaText()));
+
+  // Main Translate Action
+  async function doTranslate() {
+    const text = srcText.value.trim();
+    if (!text) return;
+    const isAuto = (srcSel.value === 'auto');
+    const src = isAuto ? detectLanguage(text) : srcSel.value;
+    lastDetectedSrc = src;
+    const tgt = tgtSel.value;
+    showError('');
+
+    if (src === tgt) {
+      tgtText.textContent = text;
+      engineUsed.textContent = isAuto ? `Detected ${byCode[src].name} (same as target)` : 'Same language';
+      return;
+    }
+
+    translateBtn.disabled = true;
+    tgtText.textContent = 'Translating...';
+    const mode = engineSel.value;
+    let out = '';
+    let used = '';
+
+    try {
+      if (mode === 'online') {
+        out = await translateOnline(text, src, tgt);
+        used = 'Online (MyMemory)';
+      } else if (mode === 'offline') {
+        out = await translateOffline(text, src, tgt);
+        used = 'Offline (NLLB-200)';
+      } else {
+        if (navigator.onLine) {
+          try {
+            out = await translateOnline(text, src, tgt);
+            used = 'Online (MyMemory)';
+          } catch (onlineErr) {
+            engineUsed.textContent = 'Online failed, falling back to Offline...';
+            out = await translateOffline(text, src, tgt);
+            used = 'Offline Fallback (NLLB-200)';
+          }
+        } else {
+          out = await translateOffline(text, src, tgt);
+          used = 'Offline (NLLB-200)';
+        }
+      }
+
+      tgtText.textContent = out;
+      engineUsed.textContent = isAuto ? `Detected: ${byCode[src].name} • ${used}` : used;
+      saveHistoryItem({ src, tgt, inText: text, outText: out, engine: used });
+
+      if (serialWriter && fpgaAuto.checked) {
+        await sendToFpga(pickFpgaText());
+      }
+    } catch (err) {
+      tgtText.textContent = '';
+      showError(`Translation failed: ${err.message}`);
+      engineUsed.textContent = 'Error';
+    } finally {
+      translateBtn.disabled = false;
+    }
+  }
+
+  translateBtn.addEventListener('click', doTranslate);
+  srcText.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      doTranslate();
+    }
+  });
+
+  // Register Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('SW registration failed:', err);
+    });
+  }
+</script>
+</body>
+</html>
